@@ -47,7 +47,7 @@ export default function Footer() {
             <div className="space-y-2 text-sm">
               <div className="flex items-center gap-2 text-gray-400">
                 <MapPin className="w-4 h-4 text-primary-400 flex-shrink-0" />
-                <span>123 Farm Road, Portland, OR 97201</span>
+                <span>DLF Mall of India, Noida 201301</span>
               </div>
               <div className="flex items-center gap-2 text-gray-400">
                 <Phone className="w-4 h-4 text-primary-400 flex-shrink-0" />

@@ -208,7 +208,7 @@ export default function ContactPage() {
                   {
                     icon: MapPin,
                     title: 'Visit Us',
-                    info: '123 Farm Road, Portland, OR 97201',
+                    info: 'DLF Mall of India, Noida 201301',
                     sub: 'By appointment only',
                     color: 'bg-accent-50 text-accent-600',
                   },

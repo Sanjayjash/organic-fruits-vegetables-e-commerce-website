@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ChevronRight, Lock, CreditCard, Truck, CheckCircle } from 'lucide-react'
 import useCartStore from '../store/cartStore'
+import { initiateRazorpayPayment } from '../services/payment'
 
-const STEPS = ['Shipping', 'Payment', 'Review']
+const STEPS = ['Shipping', 'Review & Pay']
 
 const initialForm = {
   firstName: '',
@@ -27,6 +28,8 @@ export default function CheckoutPage() {
   const [step, setStep] = useState(0)
   const [form, setForm] = useState(initialForm)
   const [errors, setErrors] = useState({})
+  const [loading, setLoading] = useState(false)
+  const [paymentError, setPaymentError] = useState('')
   const navigate = useNavigate()
   const { items, clearCart } = useCartStore()
 
@@ -67,13 +70,47 @@ export default function CheckoutPage() {
 
   const handleNext = () => {
     if (step === 0 && !validateShipping()) return
-    if (step === 1 && !validatePayment()) return
-    setStep((s) => Math.min(s + 1, 2))
+    setStep((s) => Math.min(s + 1, 1))
   }
 
   const handlePlaceOrder = () => {
-    clearCart()
-    navigate('/order-success')
+    setLoading(true)
+    setPaymentError('')
+
+    // Map cart items to backend format
+    // If frontend uses static IDs (number), we use them as-is
+    // In production with MongoDB, these would be ObjectId strings
+    const orderItems = items.map((item) => ({
+      product:  item._id || String(item.id),
+      quantity: item.quantity,
+    }))
+
+    const shippingAddress = {
+      firstName:    form.firstName,
+      lastName:     form.lastName,
+      email:        form.email,
+      phone:        form.phone,
+      address:      form.address,
+      city:         form.city,
+      state:        form.state,
+      zip:          form.zip,
+      country:      form.country,
+      deliveryNote: form.deliveryNote,
+    }
+
+    initiateRazorpayPayment({
+      items:           orderItems,
+      shippingAddress,
+      promoCode:       null,
+      onSuccess: (order) => {
+        clearCart()
+        navigate('/order-success', { state: { orderNumber: order.orderNumber } })
+      },
+      onError: (msg) => {
+        setPaymentError(msg)
+        setLoading(false)
+      },
+    })
   }
 
   const formatCardNumber = (val) => {
@@ -278,107 +315,8 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              {/* Step 1: Payment */}
+              {/* Step 1: Review & Pay */}
               {step === 1 && (
-                <div>
-                  <div className="flex items-center gap-2 mb-6">
-                    <CreditCard className="w-5 h-5 text-primary-600" />
-                    <h2 className="text-xl font-display font-bold text-gray-900">Payment Details</h2>
-                    <div className="ml-auto flex items-center gap-1 text-xs text-gray-400">
-                      <Lock className="w-3 h-3" />
-                      SSL Secured
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4">
-                    <div>
-                      <label htmlFor="cardName" className="block text-sm font-medium text-gray-700 mb-1">
-                        Cardholder Name <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        id="cardName"
-                        type="text"
-                        value={form.cardName}
-                        onChange={update('cardName')}
-                        placeholder="John Doe"
-                        className={`input-field ${errors.cardName ? 'border-red-400' : ''}`}
-                      />
-                      {errors.cardName && <p className="text-xs text-red-500 mt-1">{errors.cardName}</p>}
-                    </div>
-                    <div>
-                      <label htmlFor="cardNumber" className="block text-sm font-medium text-gray-700 mb-1">
-                        Card Number <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        id="cardNumber"
-                        type="text"
-                        value={form.cardNumber}
-                        onChange={(e) =>
-                          setForm((f) => ({ ...f, cardNumber: formatCardNumber(e.target.value) }))
-                        }
-                        placeholder="1234 5678 9012 3456"
-                        maxLength={19}
-                        className={`input-field font-mono ${errors.cardNumber ? 'border-red-400' : ''}`}
-                      />
-                      {errors.cardNumber && <p className="text-xs text-red-500 mt-1">{errors.cardNumber}</p>}
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label htmlFor="expiry" className="block text-sm font-medium text-gray-700 mb-1">
-                          Expiry Date <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                          id="expiry"
-                          type="text"
-                          value={form.expiry}
-                          onChange={(e) =>
-                            setForm((f) => ({ ...f, expiry: formatExpiry(e.target.value) }))
-                          }
-                          placeholder="MM/YY"
-                          maxLength={5}
-                          className={`input-field font-mono ${errors.expiry ? 'border-red-400' : ''}`}
-                        />
-                        {errors.expiry && <p className="text-xs text-red-500 mt-1">{errors.expiry}</p>}
-                      </div>
-                      <div>
-                        <label htmlFor="cvv" className="block text-sm font-medium text-gray-700 mb-1">
-                          CVV <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                          id="cvv"
-                          type="text"
-                          value={form.cvv}
-                          onChange={(e) => {
-                            const v = e.target.value.replace(/\D/g, '').slice(0, 4)
-                            setForm((f) => ({ ...f, cvv: v }))
-                          }}
-                          placeholder="123"
-                          maxLength={4}
-                          className={`input-field font-mono ${errors.cvv ? 'border-red-400' : ''}`}
-                        />
-                        {errors.cvv && <p className="text-xs text-red-500 mt-1">{errors.cvv}</p>}
-                      </div>
-                    </div>
-                    <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={form.saveCard}
-                        onChange={update('saveCard')}
-                        className="w-4 h-4 accent-primary-600"
-                      />
-                      Save card for future purchases
-                    </label>
-                  </div>
-
-                  <div className="mt-6 p-4 bg-gray-50 rounded-xl flex items-center gap-3 text-sm text-gray-500">
-                    <Lock className="w-4 h-4 text-primary-500 flex-shrink-0" />
-                    Your payment info is encrypted and never stored on our servers.
-                  </div>
-                </div>
-              )}
-
-              {/* Step 2: Review */}
-              {step === 2 && (
                 <div>
                   <h2 className="text-xl font-display font-bold text-gray-900 mb-6">Review Your Order</h2>
 
@@ -420,6 +358,21 @@ export default function CheckoutPage() {
                       </div>
                     ))}
                   </div>
+
+                  {/* Payment method info */}
+                  <div className="p-4 bg-primary-50 rounded-xl flex gap-3 items-center mb-4">
+                    <CreditCard className="w-5 h-5 text-primary-600" />
+                    <div>
+                      <p className="text-sm font-semibold text-gray-800">Pay securely with Razorpay</p>
+                      <p className="text-xs text-gray-500">UPI, Cards, Netbanking, Wallets — all supported</p>
+                    </div>
+                  </div>
+
+                  {paymentError && (
+                    <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700 mb-4">
+                      {paymentError}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -437,15 +390,19 @@ export default function CheckoutPage() {
                     Back to Cart
                   </Link>
                 )}
-                {step < 2 ? (
+                {step < 1 ? (
                   <button onClick={handleNext} className="btn-primary">
                     Continue
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 ) : (
-                  <button onClick={handlePlaceOrder} className="btn-primary px-8">
+                  <button
+                    onClick={handlePlaceOrder}
+                    disabled={loading}
+                    className="btn-primary px-8"
+                  >
                     <Lock className="w-4 h-4" />
-                    Place Order · ${total.toFixed(2)}
+                    {loading ? 'Processing...' : `Pay ₹${(total * 83).toFixed(0)} with Razorpay`}
                   </button>
                 )}
               </div>
